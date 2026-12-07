@@ -14,7 +14,7 @@
 
 | ID | 計画 | 状態 |
 | --- | --- | --- |
-| EXP-001 | [Marigold 実機DSP書込・復元探索](EXP-001-hardware-dsp-write.md) | 2026-12-07 段階A着手。[結果・操作票](EXP-001-results.md)／[公式ツールの観測準備](EXP-001-observation.md)。最初の実機変更は利用者操作待ち。 |
+| EXP-001 | [Marigold 実機DSP書込・復元探索](EXP-001-hardware-dsp-write.md) | 2026-12-07 公式操作と再接続を記録。[段階Bの実機結果](EXP-001-results.md)／[観測拡張](EXP-001-observation.md)／[段階Cのプレビューと模擬試験](EXP-001-stage-c.md)。 |
 
 新しい独立実験を設計する際はここに資料を追加できる。過去の観測へ遡って架空の実験番号を付けない。
 

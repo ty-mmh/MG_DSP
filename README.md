@@ -58,4 +58,4 @@ MG_DSP は、普段の音楽鑑賞から生まれる問いを、聴感・音響�
 
 ## 実機DSP探索（2026-12-07 採択）
 
-リポジトリ直下で `python -m hardware_lab` を実行すると、既知照会による基準採取、模擬機器、公式UI用の操作票の入口が表示されます。公式ツールの送受信は専用のブラウザー拡張で観測します。実機の最初の変更は、影響範囲を確認した利用者が公式画面で行う段階です。[EXP-001 計画](docs/experiments/EXP-001-hardware-dsp-write.md)・[今回の結果と次の操作](docs/experiments/EXP-001-results.md)・[観測拡張の導入](docs/experiments/EXP-001-observation.md)
+リポジトリ直下の `python -m hardware_lab` が実験用CLIの入口です。段階Bでは公式ツールで1321 Hz段の変更・復元とデフォルト適用を行い、USB再接続後の読戻しまで記録しました。段階Cでは、自作コードで組み立てた同じ変更を送信前に表示し、模擬機器と保存済みの公式通信で照合できます。[EXP-001 計画](docs/experiments/EXP-001-hardware-dsp-write.md)・[実機結果](docs/experiments/EXP-001-results.md)・[段階Cの操作と検証](docs/experiments/EXP-001-stage-c.md)
