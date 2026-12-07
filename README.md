@@ -43,3 +43,15 @@ Windows でローカル音源の同じ一節を繰り返し聴き、Marigold の
 モノラル／ステレオの 8～384 kHz 音源を扱います。ネイティブ PCM と96 kHzの比較信号を一時ディスクに置くため、今回のステレオ曲では処理中に約1.27 GBを使います。終了時に解放します。楽曲本体、作業用 PCM、ローカルセッション、仮想環境を配布物に含めません。
 
 出力は Windows WASAPI 共有モードです。OS ミキサー、拡張機能、DAC、アンプ、ドライバー、装着状態を含む耳元の測定は別途必要です。排他モード、ブラインド化、VST3、合成・再合成は将来の拡張項目です。
+
+## 共同開発と構想
+
+MG_DSP は、普段の音楽鑑賞から生まれる問いを、聴感・音響分析・信号処理・音の生成の往復によって探索する共同実験プロジェクトです。
+
+- [共同開発ガイド（AGENTS.md）](AGENTS.md)
+- [構想](docs/concept.md)・[開発計画](docs/development-plan.md)
+- [プロトコル資料の入口](docs/protocol/README.md)・[実験資料の入口](docs/experiments/README.md)
+- [ThinkingTank — 対話・観測・問い](ThinkingTank/README.md)
+- [公開fixtureの運用](fixtures/marigold/README.md)
+
+現行の実装は lab/ と同梱Work版にあります。構想・計画は現行実装の説明とは区別し、ThinkingTankの提案は採択されるまで仕様とみなしません。
