@@ -61,3 +61,5 @@ MG_DSP は、普段の音楽鑑賞から生まれる問いを、聴感・音響�
 リポジトリ直下の `python -m hardware_lab` が実験用CLIの入口です。段階Bでは公式ツールで1321 Hz段の変更・復元とデフォルト適用を行い、USB再接続後の読戻しまで記録しました。段階Cでは、自作コードで組み立てた同じ変更を送信前に表示し、模擬機器と保存済みの公式通信で照合できます。[EXP-001 計画](docs/experiments/EXP-001-hardware-dsp-write.md)・[実機結果](docs/experiments/EXP-001-results.md)・[段階Cの操作と検証](docs/experiments/EXP-001-stage-c.md)
 
 段階Cで選択番号だけの効果を調べるときは `hardware_lab.select_once` を使います。利用者の確認入力で番号0から7への単回選択と前後の11項目の読戻しを行い、係数・両ゲイン・Flashへの設定要求は0件です。[単回選択の手順](docs/experiments/EXP-001-stage-c.md#選択番号07の単回試験)
+
+段階DではホストをOriginal (A)に固定し、実機の8段PEQを中立化する前後で同じ一節を比較します。`hardware_lab.neutral_once prepare` は送信予定をオフラインで表示します。実機の適用は利用者が専用端末で選ぶ単回操作です。[段階Dの操作・レベル変化・試聴条件](docs/experiments/EXP-001-stage-d.md)
