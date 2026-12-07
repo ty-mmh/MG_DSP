@@ -12,6 +12,7 @@ from . import baseline as base, checkpoint as cp, neutral, neutral_once
 
 RUNS = neutral_once.RUNS
 TICKET_NAME = "first-band-once"
+FOLLOWUP_TICKET_NAME = "first-band-after-precheck"
 CONFIRMATION = "APPLY 60 HZ"
 
 
@@ -43,22 +44,27 @@ def _build(reference_path, source_path):
     return reference, source, reports, plan
 
 
-def _load(ticket):
-    path = ticket / "plan.json"
+def _saved(path):
     raw = path.read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
     base.require(path.with_suffix(".sha256").read_text(encoding="ascii").split()
-                 == [hashlib.sha256(raw).hexdigest(), path.name], "First-band ticket checksum differs")
-    plan = json.loads(raw)
-    reference, source, reports, regenerated = _build(Path(plan["reference"]).resolve(),
-                                                     Path(plan["source"]).resolve())
+                 == [digest, path.name], "Experiment evidence checksum differs")
+    return json.loads(raw), digest
+
+
+def _load(ticket):
+    plan, _ = _saved(ticket / "plan.json")
+    if ticket.name == FOLLOWUP_TICKET_NAME:
+        reference, source, reports, regenerated = _followup(ticket.parent, Path(plan["communication"]).resolve())
+    else:
+        base.require(ticket.name == TICKET_NAME, "Unknown first-band trial")
+        reference, source, reports, regenerated = _build(Path(plan["reference"]).resolve(),
+                                                         Path(plan["source"]).resolve())
     base.require(plan == regenerated, "First-band ticket or bound inputs differ")
     return reference, source, reports, plan
 
 
-def prepare(reference, source, *, root=RUNS):
-    """Bind a fixed single-use local ticket to the two verified checkpoints, offline."""
-    _, _, _, plan = _build(Path(reference).resolve(), Path(source).resolve())
-    ticket = Path(root).resolve() / TICKET_NAME
+def _store(ticket, plan):
     try:
         ticket.mkdir(parents=True)
     except FileExistsError:
@@ -69,8 +75,74 @@ def prepare(reference, source, *, root=RUNS):
     return ticket
 
 
+def prepare(reference, source, *, root=RUNS):
+    """Bind a fixed single-use local ticket to the two verified checkpoints, offline."""
+    _, _, _, plan = _build(Path(reference).resolve(), Path(source).resolve())
+    return _store(Path(root).resolve() / TICKET_NAME, plan)
+
+
+def _followup(root, communication_path):
+    # This second, single-use ticket is solely for the observed sixth-band timeout.
+    previous = root / TICKET_NAME
+    ref, source, reports, original_plan = _load(previous)
+    result, result_digest = _saved(previous / "result.json")
+    before, before_digest = _saved(previous / "before" / "capture.json")
+    claim_raw = (previous / "claimed").read_bytes()
+    base.require(json.loads(claim_raw) == dict(confirmation=CONFIRMATION, timestamp=result["startedAt"]),
+                 "Missing or inconsistent original operator claim")
+    base.require(result["format"] == "mg-dsp.exp001.first-band-result.v1" and result["status"] == "stopped"
+                 and result["referenceSha256"] == ref.sha256 and result["sourceSha256"] == source.sha256
+                 and type(result["attemptedSettingWrites"]) is int and result["attemptedSettingWrites"] == 0
+                 and type(result["completedSubmissions"]) is int and result["completedSubmissions"] == 0
+                 and result["uncertainSetting"] is None and result["error"] == "Missing or unexpected HID response",
+                 "Initial trial is not a verified zero-setting preflight failure")
+    base.require(not any((previous / name).exists() for name in ("settings.jsonl", "after", "attempt.json"))
+                 and not any(k in result for k in ("settingsJournalSha256", "beforeSha256", "afterSha256")),
+                 "The initial trial contains evidence of later operations")
+    base.require(before["format"] == cp.FORMAT and before["stage"] == "d-first-band-before"
+                 and before["status"] == "incomplete" and before["referenceSha256"] == ref.sha256
+                 and before["target"] == result["target"] and before["target"] == ref.target
+                 and before["error"] == result["error"], "Unexpected incomplete preflight evidence")
+    trace = before["trace"]
+    journal = [json.loads(line) for line in (previous / "before" / "trace.jsonl").read_bytes().splitlines()]
+    base.require(trace == journal and len(trace) == 14, "Expected six replies followed by a band-index-5 timeout")
+    previous_time = cp._timestamp(before["startedAt"])
+    for i, (row, known) in enumerate(zip(trace, ref.report["trace"][:14], strict=True)):
+        expected = {k: known[k] for k in ("sequence", "direction", "command", "bandIndex", "reportId", "bytes")}
+        if i == 13:
+            expected.update(reportId=None, bytes=[])
+        actual = {k: row[k] for k in expected}
+        base.require(json.dumps(actual) == json.dumps(expected), "Incomplete read trace differs from allowed prefix")
+        timestamp = cp._timestamp(row["timestamp"])
+        base.require(previous_time <= timestamp, "Unordered preflight trace")
+        previous_time = timestamp
+
+    comm = cp.load_checkpoint(communication_path)
+    base.require(comm.stage == "d-first-band-communication" and comm.report["format"] == cp.FORMAT
+                 and comm.report["referenceSha256"] == ref.sha256 and comm.target == ref.target
+                 and comm.replies == ref.replies, "Communication check differs from the original 693-byte baseline")
+    base.require(cp._timestamp(result["startedAt"]) <= cp._timestamp(before["startedAt"]) and
+                 previous_time <= cp._timestamp(before["endedAt"]) <= cp._timestamp(result["endedAt"])
+                 <= cp._timestamp(comm.report["startedAt"]), "Communication check must follow the initial failure")
+    times = [cp._timestamp(t) for t in (comm.report["startedAt"], *(r["timestamp"] for r in comm.report["trace"]),
+                                         comm.report["endedAt"])]
+    base.require(times == sorted(times), "Communication trace falls outside its acquisition interval")
+    plan = dict(original_plan, format="mg-dsp.exp001.first-band-followup.v1", communication=str(communication_path),
+                provenance=dict(initialPlanSha256=_saved(previous / "plan.json")[1],
+                                initialResultSha256=result_digest, initialBeforeSha256=before_digest,
+                                initialClaimSha256=hashlib.sha256(claim_raw).hexdigest(), communicationSha256=comm.sha256))
+    return ref, source, reports, plan
+
+
+def prepare_followup(communication, *, root=RUNS):
+    """Prepare the separate manual trial after the zero-write interruption and complete communication check."""
+    root = Path(root).resolve()
+    _, _, _, plan = _followup(root, Path(communication).resolve())
+    return _store(root / FOLLOWUP_TICKET_NAME, plan)
+
+
 def _preview(plan):
-    return "\n".join([
+    lines = [
         "EXP-001  60 Hz 第1段の単独書き込み  /  MOONDROP Marigold  /  Custom 7",
         f"適用前の11応答原本 SHA-256  {plan['referenceSha256']}",
         "1  Report 4B  第1段（60 Hz、Q 0.1015625、PK）のゲインを −5.1015625 → 0 dB に変更",
@@ -82,14 +154,18 @@ def _preview(plan):
         f"（約 {plan['peakFrequencyHz']:.1f} Hz）。耳元の音圧、電源再接続後の保持は未確認です。",
         "再生を停止し、イヤホンを外し、公式タブを閉じたまま操作してください。",
         "直前の11応答を遅延原本と照合し、適用直後に11項目を読み戻します。異常時は再送せず停止します。",
-    ])
+    ]
+    if "provenance" in plan:
+        lines.insert(1, "別の手動試行。初回は設定送信0件で停止し、後続の通信確認で11応答が基準と一致しました。")
+    return "\n".join(lines)
 
 
 def execute(hid, ticket, *, confirm=input, sleeper=time.sleep):
     ticket = Path(ticket).resolve()
     reference, source, reports, plan = _load(ticket)
     return neutral_once._execute_checked(hid, ticket, reference, source, reports, _preview(plan), CONFIRMATION,
-                                         first_band_only=True, confirm=confirm, sleeper=sleeper)
+                                         first_band_only=True, confirm=confirm, sleeper=sleeper,
+                                         provenance=plan.get("provenance"))
 
 
 def main(argv=None):
@@ -98,18 +174,22 @@ def main(argv=None):
     prep = sub.add_parser("prepare", help="Inspect the two reports and prepare the ticket offline")
     prep.add_argument("--reference", required=True, type=Path, help="Delayed stage D readback")
     prep.add_argument("--source", required=True, type=Path, help="Stage C post-selection readback")
+    followup = sub.add_parser("prepare-followup", help="Prepare the separate ticket after a verified preflight timeout")
+    followup.add_argument("--communication", required=True, type=Path, help="Successful eleven-read communication check")
     run = sub.add_parser("run", help="Submit the two reports once from an interactive Windows terminal")
     run.add_argument("--ticket", required=True, type=Path)
     args = parser.parse_args(argv)
     try:
-        if args.action == "prepare":
-            ticket = prepare(args.reference, args.source)
+        if args.action in ("prepare", "prepare-followup"):
+            ticket = (prepare(args.reference, args.source) if args.action == "prepare" else
+                      prepare_followup(args.communication))
             print(_preview(_load(ticket)[3]))
             print(ticket)
             return 0
         base.require(sys.platform == "win32" and sys.stdin.isatty(), "Use an interactive Windows terminal")
         ticket = args.ticket.resolve()
-        base.require(ticket == (RUNS / TICKET_NAME).resolve(), "Use the fixed first-band ticket")
+        base.require(ticket in ((RUNS / TICKET_NAME).resolve(), (RUNS / FOLLOWUP_TICKET_NAME).resolve()),
+                     "Use the prepared first-band experiment ticket")
         import hid
         result = execute(hid, ticket)
         print("実機の読戻し", result["status"], ticket / "result.json")

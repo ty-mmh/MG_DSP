@@ -163,7 +163,7 @@ def execute(hid, ticket, *, confirm=input, sleeper=time.sleep):
 
 
 def _execute_checked(hid, ticket, reference, source, reports, preview, confirmation, *,
-                     first_band_only, confirm, sleeper):
+                     first_band_only, confirm, sleeper, provenance=None):
     """Compare the live baseline, apply one named plan, and verify every byte against the goal."""
     base.require(not (ticket / "claimed").exists(), "Ticket already used; do not repeat")
     prompt = preview + f"\n実行するときだけ {confirmation} と入力して Enter を押してください。\n> "
@@ -177,6 +177,8 @@ def _execute_checked(hid, ticket, reference, source, reports, preview, confirmat
                   uncertainSetting=None)
     if first_band_only:
         result["sourceSha256"] = source.sha256
+    if provenance is not None:
+        result["provenance"] = provenance
     try:
         with cp.bound_handle(hid, reference, result) as (handle, target):
             before = _snapshot(handle, ticket / "before", stage + "-before", reference, target)

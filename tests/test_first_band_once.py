@@ -2,8 +2,10 @@
 
 from contextlib import redirect_stderr
 from copy import deepcopy
+from datetime import datetime, timedelta, timezone
 import hashlib
 import io
+from itertools import count
 import json
 from pathlib import Path
 import struct
@@ -30,7 +32,7 @@ def refresh_state(report):
     report["state"] = checkpoint._state([bytes(row["bytes"]) for row in report["trace"][1::2]])
 
 
-class FirstBandOnceTests(unittest.TestCase):
+class FirstBandFixture(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -59,6 +61,8 @@ class FirstBandOnceTests(unittest.TestCase):
     def summary(self):
         return json.loads((self.ticket / "result.json").read_bytes())
 
+
+class FirstBandOnceTests(FirstBandFixture):
     def test_only_two_exact_settings_between_unchanged_eleven_query_sets(self):
         result = self.execute()
         # Construct the complete expected packets independently of the ticket generator.
@@ -179,3 +183,146 @@ class FirstBandOnceTests(unittest.TestCase):
         self.assertEqual(json.loads(path.read_bytes())["status"], "incomplete")
         self.assertEqual(len(self.device.settings), 2)
         self.assertNotEqual(self.summary()["status"], "readback-complete")
+
+
+class FirstBandFollowupTests(FirstBandFixture):
+    def clock(self, minute):
+        start = datetime(2026, 1, 1, 12, minute, tzinfo=timezone.utc)
+        ticks = count()
+        return patch.object(baseline, "now", side_effect=lambda: (
+            start + timedelta(milliseconds=next(ticks))
+        ).isoformat(timespec="milliseconds"))
+
+    def stop_before_settings(self, query=6):
+        # Query 0 is selection, 1..8 are bands 1..8.
+        self.device.active[self.device.queries[query]] = b""
+        with self.clock(1), self.assertRaises(ValueError):
+            self.execute()
+        self.assertEqual(self.device.settings, [])
+
+    def communication(self, minute=2, device=None):
+        with self.clock(minute):
+            run, _ = checkpoint.capture(device or NeutralDevice(self.partial), self.reference,
+                                        "d-first-band-communication", root=self.root / "communication")
+        return run / "capture.json"
+
+    def prepare_followup(self, communication):
+        return operator.prepare_followup(communication, root=self.root)
+
+    def execute_followup(self, followup, device, confirm=None):
+        return operator.execute(device, followup, confirm=confirm or (lambda _: operator.CONFIRMATION),
+                                sleeper=lambda _: None)
+
+    def test_new_ticket_freshly_confirmed_after_zero_settings_and_matching_reads(self):
+        self.stop_before_settings()
+        initial_files = {p: p.read_bytes() for p in self.ticket.rglob("*") if p.is_file()}
+        communication = self.communication()
+        followup = self.prepare_followup(communication)
+        device = NeutralDevice(self.partial)
+        self.assertNotEqual(self.ticket, followup)
+        self.assertEqual(self.ticket.parent, followup.parent)
+        with self.assertRaises(ValueError):
+            self.execute_followup(followup, device, lambda _: "")
+        self.assertFalse(device.writes)
+        self.assertFalse((followup / "claimed").exists())
+        result = self.execute_followup(followup, device)
+        self.assertEqual(result["status"], "readback-complete")
+        band, apply = device.settings
+        self.assertEqual(band[0:6], bytes([75, 1, 9, 33, 0, 0]))
+        self.assertEqual(apply, bytes([75, 1, 10, 4, 0, 0, 255, 255]) + bytes(56))
+        self.assertEqual(device.writes, device.queries + [band, apply] + device.queries)
+        self.assertEqual(initial_files, {p: p.read_bytes() for p in self.ticket.rglob("*") if p.is_file()})
+        self.assertFalse((self.ticket / "after").exists())
+
+    def test_communication_before_failure_does_not_authorize_another_attempt(self):
+        too_early = self.communication(minute=0)
+        self.stop_before_settings()
+        with self.assertRaises(ValueError):
+            self.prepare_followup(too_early)
+
+    def test_changed_communication_reply_disallows_new_ticket(self):
+        self.stop_before_settings()
+        device = NeutralDevice(self.partial)
+        key = device.queries[1]
+        device.active[key] = device.active[key][:-1] + b"\x55"
+        diff = self.communication(device=device)
+        with self.assertRaises(ValueError):
+            self.prepare_followup(diff)
+
+    def test_partial_communication_journal_cannot_be_used_as_a_success(self):
+        self.stop_before_settings()
+        device = NeutralDevice(self.partial)
+        device.active[device.queries[6]] = b""
+        with self.assertRaises(ValueError):
+            self.communication(device=device)
+        partial, = (self.root / "communication").glob("*/capture.json")
+        self.assertEqual(json.loads(partial.read_bytes())["status"], "incomplete")
+        with self.assertRaises(ValueError):
+            self.prepare_followup(partial)
+
+    def test_communication_must_reference_original_delayed_capture(self):
+        self.stop_before_settings()
+        original = self.communication()
+        other = self.root / "unrelated.json"
+        report = json.loads(original.read_bytes())
+        report["referenceSha256"] = "0" * 64
+        baseline.save(other, baseline.encode(report))
+        with self.assertRaises(ValueError):
+            self.prepare_followup(other)
+
+    def test_different_failure_location_is_outside_this_followup(self):
+        self.stop_before_settings(query=3)
+        with self.assertRaises(ValueError):
+            self.prepare_followup(self.communication())
+
+    def test_unknown_initial_band_outcome_is_not_a_zero_write_failure(self):
+        self.device.bad_return_at = 1
+        with self.clock(1), self.assertRaises(ValueError):
+            self.execute()
+        self.assertEqual(self.summary()["uncertainSetting"], 1)
+        with self.assertRaises(ValueError):
+            self.prepare_followup(self.communication())
+
+    def test_completed_initial_settings_cannot_authorize_a_second_ticket(self):
+        with self.clock(1):
+            self.execute()
+        self.assertEqual(len(self.device.settings), 2)
+        with self.assertRaises(ValueError):
+            self.prepare_followup(self.communication())
+
+    def test_prepared_ticket_revalidates_initial_zero_writes_before_confirming(self):
+        self.stop_before_settings()
+        followup = self.prepare_followup(self.communication())
+        (self.ticket / "settings.jsonl").write_text('{"phase":"attempt","order":1}\n', encoding="utf-8")
+        device = NeutralDevice(self.partial)
+        with self.assertRaises(ValueError):
+            self.execute_followup(followup, device)
+        self.assertFalse(device.writes)
+
+    def test_fresh_live_preflight_must_match_even_after_successful_communication(self):
+        self.stop_before_settings()
+        followup = self.prepare_followup(self.communication())
+        device = NeutralDevice(self.partial)
+        query = device.queries[-1]
+        device.active[query] = device.active[query][:-1] + b"\x77"
+        with self.assertRaises(ValueError):
+            self.execute_followup(followup, device)
+        self.assertEqual(device.settings, [])
+        self.assertEqual(json.loads((followup / "result.json").read_bytes())["attemptedSettingWrites"], 0)
+
+    def test_competing_confirmations_share_one_separate_claim(self):
+        self.stop_before_settings()
+        successful_reads = self.communication()
+        followup = self.prepare_followup(successful_reads)
+        outer, inner = NeutralDevice(self.partial), NeutralDevice(self.partial)
+
+        def second_confirmation(_):
+            self.execute_followup(followup, inner)
+            return operator.CONFIRMATION
+
+        with self.assertRaises((FileExistsError, ValueError)):
+            self.execute_followup(followup, outer, second_confirmation)
+        self.assertEqual(outer.writes, [])
+        self.assertEqual(len(inner.settings), 2)
+        with self.assertRaises((FileExistsError, ValueError)):
+            self.prepare_followup(successful_reads)
