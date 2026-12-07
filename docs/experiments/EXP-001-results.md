@@ -1,5 +1,7 @@
 # EXP-001 実施記録
 
+[段階A～Dの結果一覧と未検証事項](README.md)から各操作の比較条件と最後の読戻しを確認できる。以下は実施順の記録。
+
 ## 2026-12-07　段階A
 
 着手時の `main` は [b715006](https://github.com/ty-mmh/MG_DSP/commit/b715006d74a44bdf94e22cc2881f7c5cac00ffcb4d65be864f53d94ab46ac21d)。Windows 11、USB接続の MOONDROP Marigold 1台、Python 3.12.10、HIDAPI 0.15.0 を使用した。目的は、次の公式操作と比較できる読出し基準を残すこと。実機への照会、公式ページの観測準備、障害の模擬を別々に記録した。
