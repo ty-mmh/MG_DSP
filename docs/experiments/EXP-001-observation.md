@@ -21,6 +21,8 @@
 
 ## 記録の読み方
 
+2026-12-07 の公式配信版 Beta 1.11.2（26B1228）で接続だけを観測する場合、入口は「接続を開始する」。機器を1回選択し、接続完了が表示されたところで時点を記録する。続く「使用を開始」や「再試行」は別の操作になる。配信コード上、Marigoldの初期化では選択番号を照会し、番号が7以外の場合にもう一度照会する経路がある。これは観測前の予想で、接続中の全通信や実機の設定維持は実際のログと読戻しで判定する。[初期化処理](https://hub.moondroplab.tech/assets/index-CWAwIwfA.js)・[接続画面](https://hub.moondroplab.tech/assets/index-ps-34gMh.js)・[日本語の表示](https://hub.moondroplab.tech/assets/ja-LSDhCCFM.js)
+
 | フィールド | 観測内容 |
 | --- | --- |
 | `seq`, `utc`, `elapsedMs` | 同じタブで観測した順序、壁時計と単調時計。クリックの前後は利用者が `operator-mark` を記録する。 |
