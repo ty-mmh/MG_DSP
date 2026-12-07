@@ -18,6 +18,7 @@ __pycache__/
 *.pcap
 *.pcapng
 !Marigold-DSP-Experiment-Windows-v1.1.0/demo.json
+!/hardware_lab/observer/manifest.json
 /Marigold-DSP-Experiment-Windows-v1.1.0/backups/
 # Provided protocol originals include excerpts from the local capture.
 /Marigold-DSP-Protocol-v1.1.0.md

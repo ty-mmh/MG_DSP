@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "EXP-001 Marigold WebHID Observer",
+  "version": "1.0.0",
+  "description": "Record operator-marked WebHID activity on the MOONDROP Sound-Tuning Tool.",
+  "content_scripts": [{
+    "matches": ["https://hub.moondroplab.tech/*"],
+    "js": ["observer.js"],
+    "run_at": "document_start",
+    "world": "MAIN",
+    "all_frames": false
+  }]
+}

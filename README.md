@@ -54,8 +54,8 @@ MG_DSP は、普段の音楽鑑賞から生まれる問いを、聴感・音響�
 - [ThinkingTank — 対話・観測・問い](ThinkingTank/README.md)
 - [公開fixtureの運用](fixtures/marigold/README.md)
 
-現行の実装は lab/ と同梱Work版にあります。構想・計画は現行実装の説明とは区別し、ThinkingTankの提案は採択されるまで仕様とみなしません。
+プレイヤー本体は `lab/`、読み取り専用の参照ツールは同梱Work版、独立した実機実験の入口は `hardware_lab/` にあります。ThinkingTankの提案は採択されるまで仕様とみなしません。
 
 ## 実機DSP探索（2026-12-07 採択）
 
-通常のプレイヤーと既存Work診断は読み取り専用を維持します。これとは独立して、[EXP-001 — 実機DSP書込・復元探索](docs/experiments/EXP-001-hardware-dsp-write.md) を採択しました。機器設定が完全には戻らない可能性を明示し、限定した操作を利用者が実行して、書込・適用・復元範囲を調べる実験です。現時点では実験計画のみで、書込機能や実機結果はまだありません。
+リポジトリ直下で `python -m hardware_lab` を実行すると、既知照会による基準採取、模擬機器、公式UI用の操作票の入口が表示されます。公式ツールの送受信は専用のブラウザー拡張で観測します。実機の最初の変更は、影響範囲を確認した利用者が公式画面で行う段階です。[EXP-001 計画](docs/experiments/EXP-001-hardware-dsp-write.md)・[今回の結果と次の操作](docs/experiments/EXP-001-results.md)・[観測拡張の導入](docs/experiments/EXP-001-observation.md)
