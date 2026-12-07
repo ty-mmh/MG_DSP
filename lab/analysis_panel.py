@@ -245,7 +245,10 @@ class AnalysisPanel(ttk.Frame):
                             float(self.band_low.get()), float(self.band_high.get()))
         if view != "Waveform":
             settings.check(rate)
-        signals = [(label, track.audio[key]) for label, key in OBSERVATIONS[point]
+        taps = OBSERVATIONS[point]
+        if "host_original_sha256" in getattr(track, "metadata", {}):
+            taps = tuple((label, key) for label, key in taps if label != "Flat")
+        signals = [(label, track.audio[key]) for label, key in taps
                    if key in track.audio and track.audio[key] is not None]
         if not signals:
             raise ValueError("この観測点には検証済みのプロファイルが必要です。")
@@ -519,7 +522,8 @@ class AnalysisPanel(ttk.Frame):
         self.levels.set(stats)
         if req.view == "Spectrogram":
             if self._probe_result is None:
-                self.probe.set("クリックで同時刻・同周波数の A/B 差。ドラッグで区間選択。色は窓間の二乗平均、周波数画素内の最大値。")
+                action = "同時刻・同周波数の A/B 差" if len(results) == 2 else "選んだ時刻・周波数のレベル"
+                self.probe.set(f"クリックで{action}。ドラッグで区間選択。色は窓間の二乗平均、周波数画素内の最大値。")
         elif req.view == "Band decay":
             has_bin = np.any((first.freq >= req.settings.band_lo) & (first.freq <= req.settings.band_hi))
             self.probe.set(f"{req.settings.band_lo:g}–{req.settings.band_hi:g} Hz   ·   "

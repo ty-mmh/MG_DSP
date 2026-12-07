@@ -35,4 +35,4 @@ ThinkingTankは非規範の共有面であり、ここに置いた問い・仮�
 
 [構想](../docs/concept.md)・[開発計画](../docs/development-plan.md)・[共同開発ガイド](../AGENTS.md)
 
-次の実験：[EXP-001 段階E](../docs/experiments/EXP-001-stage-e.md)・[EXP-002](../docs/experiments/EXP-002-factory-peq-decomposition.md)。
+12月8日の読戻しでは、スマートフォン試聴後のPCで初期PEQと選択0を観測した。TT-006に試聴履歴と読戻し時点の違いを追記した。[段階Eの4原本照合](../docs/experiments/EXP-001-results.md#stage-e-results)・[EXP-002の準備状況](../docs/experiments/EXP-002-results.md)

@@ -33,7 +33,7 @@ def clock_text(seconds):
     return f"{int(minutes):02d}:{seconds:05.2f}"
 
 
-def prepare(path, profile, expected_sha, cancel):
+def prepare(path, profile, expected_sha, cancel, fixed_common_db=None):
     before = path.stat()
     with path.open("rb") as source:
         digest = hashlib.sha256()
@@ -44,8 +44,10 @@ def prepare(path, profile, expected_sha, cancel):
         digest = digest.hexdigest()
     if expected_sha and digest != expected_sha.lower():
         raise ValueError("音源の SHA-256 がセッションの記録と異なります。")
-    track = engine.prepare_track(path, profile, cancel)
+    track = engine.prepare_track(path, profile, cancel, fixed_common_db=fixed_common_db)
     try:
+        if fixed_common_db is not None:
+            track.metadata["host_original_sha256"] = hashlib.sha256(track.audio["original"]).hexdigest()
         after = path.stat()
         if (before.st_size, before.st_mtime_ns, before.st_ino) != (after.st_size, after.st_mtime_ns, after.st_ino):
             raise ValueError("準備中に音源が変更されました。もう一度開いてください。")
@@ -98,6 +100,7 @@ class Player:
         self.session = Session()
         self.session_path = None
         self.dirty = False
+        self.exp002 = None
         self.dragging = False
         self.device_map = {}
         self.modes = {"original": "A   Original", "flat": "B   Flat"}
@@ -186,13 +189,17 @@ class Player:
         for label, cmd, button_style in (("再生", self.play, "Play.TButton"), ("一時停止", self.pause, "TButton"),
                                          ("停止", self.stop, "TButton")):
             ttk.Button(row, text=label, width=8, command=cmd, style=button_style).pack(side="left", padx=(0, 4))
+        self.mode_buttons = []
         for mode, label in self.modes.items():
-            ttk.Radiobutton(row, text=label, value=mode, variable=self.mode, command=self.set_mode).pack(side="left", padx=5)
+            button = ttk.Radiobutton(row, text=label, value=mode, variable=self.mode, command=self.set_mode)
+            button.pack(side="left", padx=5)
+            self.mode_buttons.append(button)
         ttk.Label(row, textvariable=self.volume_label, width=9).pack(side="right")
         gain = ttk.Scale(row, from_=-80, to=0, variable=self.volume, length=120, command=self.change_volume)
         gain.pack(side="right", padx=5)
         gain.bind("<ButtonRelease-1>", lambda e: self.log("volume"))
         gain.bind("<KeyRelease>", lambda e: self.log("volume"))
+        self.volume_slider = gain
         ttk.Label(row, text="試聴音量").pack(side="right")
         ttk.Label(shell, text="Flat はホストの逆補正です。採取した8段が実機で有効な場合に、その応答を理論上相殺します。").pack(anchor="w", pady=(4, 0))
 
@@ -333,6 +340,10 @@ class Player:
         if self.output or not self.transport or self.pending:
             return
         device = self.device_map.get(self.device_name.get())
+        if self.exp002 and (not device or device.endpoint_id != self.exp002["endpoint_id"]
+                            or self.mode.get() != "original" or self.transport.volume_db != self.exp002["volume_db"]):
+            self.status.set("EXP-002 に記録した出力先・Host Original・音量を確認してください。")
+            return
         if device is None:
             self.status.set("再生する WASAPI 出力先を選択してください。")
             return
@@ -373,6 +384,9 @@ class Player:
             self.status.set("停止")
 
     def open_audio(self):
+        if self.exp002:
+            self.status.set("別の音源は「セッションを開く」から切り替えてください。")
+            return
         if self.pending:
             return
         if self.profile is None:
@@ -384,6 +398,9 @@ class Player:
             self.begin_load(Path(name), self.profile_path)
 
     def open_profile(self):
+        if self.exp002:
+            self.status.set("この試聴条件には読戻し原本が紐付いています。別の条件はセッションから開いてください。")
+            return
         if self.pending:
             return
         name = filedialog.askopenfilename(title="Marigold 単体診断", filetypes=[("Diagnostic JSON", "*.json")])
@@ -396,7 +413,12 @@ class Player:
             self.status.set("先に手元の単体診断 JSON を取り込んでください。")
             return
         try:
-            profile = read_profile(profile_path)
+            trial = (state or {}).get("exp002")
+            if trial:
+                from .study_profile import load_profile
+                profile = load_profile(profile_path, trial, state["profile_sha256"])
+            else:
+                profile = read_profile(profile_path)
             if state and state.get("profile_sha256") and profile.sha256 != state["profile_sha256"].lower():
                 raise ValueError("診断の SHA-256 がセッションと異なります。")
         except Exception as exc:
@@ -416,7 +438,8 @@ class Player:
             return
         self.restore_state = (state, journal, path, profile, profile_path)
         self.cancel.clear()
-        self.pending = self.executor.submit(prepare, path, profile, state.get("track_sha256") if state else None, self.cancel)
+        self.pending = self.executor.submit(prepare, path, profile, state.get("track_sha256") if state else None,
+                                            self.cancel, trial["common_db"] if trial else None)
         self.status.set("音源と A/B の全サンプルを準備・検査しています…")
 
     def finish_load(self):
@@ -436,7 +459,16 @@ class Player:
             track.close()
             self.status.set("セッションのループが 10 ms より短いため復元できません。")
             return
-        if self.profile is None or profile.sha256 != self.profile.sha256:
+        trial = (state or {}).get("exp002")
+        if trial:
+            from .study_profile import verify_prepared
+            try:
+                verify_prepared(journal[0], state, track)
+            except ValueError as exc:
+                track.close()
+                self.status.set(str(exc))
+                return
+        if not trial and (self.profile is None or profile.sha256 != self.profile.sha256):
             try:
                 remember_profile(profile)
             except OSError as exc:
@@ -447,7 +479,10 @@ class Player:
         if self.track:
             self.track.close()
         self.track, self.profile = track, profile
-        self.profile_path = DATA / "profiles" / (profile.sha256 + ".json")
+        self.exp002 = trial
+        for control in [*self.mode_buttons, self.volume_slider]:
+            control.state(["disabled" if trial else "!disabled"])
+        self.profile_path = profile_path if trial else DATA / "profiles" / (profile.sha256 + ".json")
         self.track_path, self.track_sha = path, digest
         self.transport = Transport(track)
         self.loop.set(False)
@@ -476,12 +511,16 @@ class Player:
             self.book.select(1 if state["analysis_visible"] else 0)
         else:
             self.set_region(0, min(10, track.duration))
-        self.track_label.set(path.name)
+        self.track_label.set(f"{path.name}   ·   EXP-002 {trial['condition']} / Host Original"
+                             f"   ·   読戻し時点 {profile.report['capturedAt']}" if trial else path.name)
         self.show_format()
         self._draw_profile()
         self.refresh_entries()
         self.analysis.refresh()
-        self.status.set("準備完了  ·  再生は停止中")
+        if trial:
+            self.status.set(f"EXP-002 {trial['condition']}  ·  Host Original・共通ゲインと音量を固定  ·  停止中")
+        else:
+            self.status.set("準備完了  ·  再生は停止中")
 
     def show_format(self):
         if self.track:
@@ -506,7 +545,9 @@ class Player:
                 "volume_db": self.transport.volume_db, "individual_gain_db": {"Original": 0, "Flat": 0},
                 "resampler": self.track.metadata["resampler"], "source_bits": self.track.metadata["bit_depth"],
                 "loop_seconds": ([f / self.track.rate for f in self.transport.loop] if self.transport.loop else None),
-                "crossfade_ms": 25, "loop_edge_ms": 5, "playing": self.output is not None}
+                "crossfade_ms": 25, "loop_edge_ms": 5, "playing": self.output is not None,
+                **({"exp002": self.exp002, "host_original_sha256": self.track.metadata["host_original_sha256"]}
+                   if self.exp002 else {})}
 
     def log(self, action):
         if self.track:
@@ -568,10 +609,11 @@ class Player:
         device = self.device_map.get(self.device_name.get())
         return {"track": str(self.track_path), "track_sha256": self.track_sha, "profile": str(self.profile_path),
                 "profile_sha256": self.profile.sha256, "device": device.name if device else None,
-                "device_id": device.endpoint_id if device else None,
+                "device_id": self.exp002["endpoint_id"] if self.exp002 else (device.endpoint_id if device else None),
                 "position": self.position(), "start": start, "end": end, "volume_db": self.transport.volume_db,
                 "mode": self.mode.get().capitalize(), "loop": self.loop.get(), "analysis_visible": self.book.index("current") == 1,
-                "analysis_settings": self.analysis.snapshot_preferences()}
+                "analysis_settings": self.analysis.snapshot_preferences(),
+                **({"exp002": self.exp002} if self.exp002 else {})}
 
     def save_session(self):
         if not self.track or self.pending:
@@ -608,7 +650,7 @@ class Player:
             journal, state = Session.load(name)
             path, profile = Path(state["track"]), Path(state["profile"])
             archived = DATA / "profiles" / f"{(state.get('profile_sha256') or '').lower()}.json"
-            if archived.is_file():
+            if not state.get("exp002") and archived.is_file():
                 profile = archived
             elif not profile.is_file():
                 located = filedialog.askopenfilename(title="記録した診断 JSON を指定", filetypes=[("Diagnostic JSON", "*.json")])

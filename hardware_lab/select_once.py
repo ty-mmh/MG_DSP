@@ -89,7 +89,6 @@ def execute(hid, ticket, *, confirm=input, sleeper=time.sleep):
     """The only configuration write in this operation is the fixed selection report."""
     ticket = Path(ticket).resolve()
     reference = _load(ticket)
-    base.require(not (ticket / "claimed").exists(), "Ticket already used; do not repeat")
     prompt = (
         "EXP-001 Marigold 選択番号 0 → 7 （1回）\n"
         "再生を止め、イヤホンを外し、公式ツールを閉じてください。\n"
@@ -98,19 +97,26 @@ def execute(hid, ticket, *, confirm=input, sleeper=time.sleep):
         "選択だけで読値や音量が変わり、再接続後も残る可能性があります。直後に11項目を読み取ります。\n"
         "実行するときだけ SELECT 7 と入力して Enter を押してください。空のEnterで中止します。\n> "
     )
-    base.require(confirm(prompt) == CONFIRMATION, "Cancelled before device access")
+    return _select_seven(hid, ticket, reference, prompt, CONFIRMATION, "c-select", confirm, sleeper)
+
+
+def _select_seven(hid, ticket, reference, prompt, confirmation, stage, confirm, sleeper,
+                  expected_conditions=None):
+    """One fixed selection on one bound handle; record complete replies even for an unknown bank."""
+    base.require(not (ticket / "claimed").exists(), "Ticket already used; do not repeat")
+    base.require(confirm(prompt) == confirmation, "Cancelled before device access")
     started = base.now()
-    _exclusive(ticket / "claimed", base.encode(dict(operatorConfirmation=CONFIRMATION, timestamp=started)))
+    _exclusive(ticket / "claimed", base.encode(dict(operatorConfirmation=confirmation, timestamp=started)))
     result = dict(format="mg-dsp.exp001.select-once-result.v1", referenceSha256=reference.sha256,
                   startedAt=started, attemptedSettingWrites=0, selectionSubmission="not-attempted",
                   status="stopped")
     try:
         with cp.bound_handle(hid, reference, result) as (handle, target):
-            before = _snapshot(handle, ticket / "before", "c-select-before", reference, target)
+            before = _snapshot(handle, ticket / "before", stage + "-before", reference, target)
             result["beforeSha256"] = before.sha256
             result["preflightComparison"] = cp.compare_checkpoints(reference, before)
             base.require(result["preflightComparison"]["equalResponseCount"] == 11,
-                         "Current readback differs from the stage C baseline; selection not submitted")
+                         "Current readback differs from the baseline; selection not submitted")
             # Mark the intent durably before touching the device. A crash in this interval is ambiguous.
             _exclusive(ticket / "attempt.json", base.encode(dict(timestamp=base.now(), reportId=base.REPORT_ID,
                                                                   payloadHex=_SELECT_7[1:].hex())))
@@ -120,12 +126,18 @@ def execute(hid, ticket, *, confirm=input, sleeper=time.sleep):
             base.require(count == 64, "Short selection submission; outcome unknown, do not repeat")
             result.update(selectionSubmission="submitted", submittedAt=base.now())
             sleeper(0.150)
-            after = _snapshot(handle, ticket / "after", "c-select-after", reference, target)
+            after = _snapshot(handle, ticket / "after", stage + "-after", reference, target)
             result["afterSha256"] = after.sha256
             result["comparison"] = cp.compare_checkpoints(reference, after)
             result["bandByte35"] = dict(before=[r[35] for r in before.replies[1:9]],
                                         after=[r[35] for r in after.replies[1:9]])
             result["status"] = "readback-complete" if after.state["slot"] == 7 else "readback-selection-mismatch"
+            if expected_conditions is not None:
+                condition = next((name for name, replies in expected_conditions.items()
+                                  if after.replies == replies), None)
+                result["observedCondition"] = condition
+                if condition is None:
+                    result["status"] = "readback-unclassified"
     except BaseException as exc:
         result["error"] = str(exc)
         raise

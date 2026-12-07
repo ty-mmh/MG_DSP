@@ -56,6 +56,8 @@ FFT、STFTスペクトログラム、波形・RMS/ピーク・A/B差分。Source
 
 ## 次の採択済み実験 — 段階EとEXP-002
 
+2026-12-08の実績は[段階Eの4原本照合](experiments/EXP-001-results.md#stage-e-results)と[EXP-002の準備状況](experiments/EXP-002-results.md)を参照。以下は採択時の順序。
+
 利用者はD後にスマートフォンのSpotifyで「情熱大陸」を聴き、分離感の向上を報告した。まず [EXP-001 段階E](experiments/EXP-001-stage-e.md) で、他の実機変更を行う前に現在の11応答を保存してD直後と照合する。次いで [EXP-002 — 初期PEQの個別復元](experiments/EXP-002-factory-peq-decomposition.md) に進む。全段中立Nを対照に8つの単独段を試聴し、読戻し・聴感・モデル分析を関連付ける。実機の変更は独立したHardware Labに限定し、通常プレイヤーは読取専用のままとする。いずれも採択済み計画であって未実施の結果を意味しない。
 
 ## 将来の探索（未採択）

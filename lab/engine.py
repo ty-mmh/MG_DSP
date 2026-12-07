@@ -341,7 +341,7 @@ class Track:
         self.audio.clear()
 
 
-def prepare_track(path, profile: Profile, cancel=None):
+def prepare_track(path, profile: Profile, cancel=None, *, fixed_common_db=None):
     """Decode once per rate, pre-render continuous-state branches, then inspect every sample."""
     path = Path(path).resolve()
     info = _source_info(path, cancel)
@@ -378,6 +378,11 @@ def prepare_track(path, profile: Profile, cancel=None):
     # particular recording (including nonsinusoidal peaks and SRC overshoot).
     transfer_gain = 10 ** (max(0, profile.inspection["forward_max_db"], profile.inspection["inverse_max_db"]) / 20)
     gain = CEILING / max(1, transfer_gain, max(peaks.values()))
+    if fixed_common_db is not None:
+        require(math.isfinite(fixed_common_db) and -100 <= fixed_common_db <= 0
+                and fixed_common_db <= _db(gain) + 1e-9,
+                "固定共通ゲインがこの音源・プロファイルの安全上限を超えています。全条件の減衰を見直してください。")
+        gain = 10 ** (fixed_common_db / 20)
     for samples in pcm.values():
         for start in range(0, len(samples), BLOCK):
             _check_cancel(cancel)

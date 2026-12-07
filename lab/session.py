@@ -38,7 +38,7 @@ def _interval(start, end, *, point_allowed):
 
 
 def _state(value):
-    if not isinstance(value, dict) or value.keys() - DEFAULTS.keys() - {"analysis_settings"}:
+    if not isinstance(value, dict) or value.keys() - DEFAULTS.keys() - {"analysis_settings", "exp002"}:
         raise ValueError("保存された再生条件に未対応の項目があります。")
     state = {**DEFAULTS, **value}
     if "analysis_settings" in state:
@@ -59,6 +59,18 @@ def _state(value):
         raise ValueError("再生音量は −80〜0 dB で指定してください。")
     if state["mode"] not in ("Original", "Flat"):
         raise ValueError("再生モードを確認してください。")
+    if "exp002" in state:
+        trial = state["exp002"]
+        if (not isinstance(trial, dict) or state["mode"] != "Original"
+                or trial.get("volume_db") != volume or not -80 <= volume <= -24
+                or type(trial.get("common_db")) not in (int, float) or not -100 <= trial["common_db"] <= 0
+                or trial.get("condition") not in ("N", "F7", *(f"S{i}" for i in range(1, 9)))
+                or any(not isinstance(trial.get(k), str) or not trial[k] for k in
+                       ("factory", "neutral", "observation", "endpoint_id"))
+                or any(not isinstance(trial.get(k), str) or not re.fullmatch(r"[0-9a-f]{64}", trial[k])
+                       for k in ("factory_sha256", "neutral_sha256", "observation_sha256"))
+                or not state["track_sha256"] or not state["profile_sha256"]):
+            raise ValueError("EXP-002 の固定試聴条件を検証できません。")
     if any(type(state[key]) is not bool for key in ("loop", "analysis_visible")):
         raise ValueError("ループ状態と分析表示状態には真偽値を指定してください。")
     return state
