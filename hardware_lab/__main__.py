@@ -9,8 +9,9 @@ def main():
   python -m hardware_lab.operator --help    公式UIでの最初の操作票
   python -m hardware_lab.checkpoint --help  選択番号・8段・両ゲインの11応答を検証・比較
   python -m hardware_lab.stage_c --help     段階Cの送信プレビュー・模擬試験・公式B2との照合
+  python -m hardware_lab.select_once --help 段階Cの選択番号0→7・単回操作と直後の読戻し
 
-公式ツールの観測準備と操作手順
+実験資料
   docs/experiments/EXP-001-observation.md
   docs/experiments/EXP-001-stage-c.md
   docs/experiments/EXP-001-results.md""")

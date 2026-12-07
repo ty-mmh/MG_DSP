@@ -1,7 +1,7 @@
 """EXP-001 eleven-read acquisition, evidence verification and offline comparison."""
 
 import argparse
-from contextlib import closing
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 import hashlib
@@ -159,12 +159,14 @@ def compare_checkpoints(left, right):
                 equalMetadataBands=sum(not row["metadataChanges"] for row in bands), bands=bands, raw=raw)
 
 
-def _acquire(hid, reference, run, report):
+@contextmanager
+def bound_handle(hid, reference, report):
+    """Keep the verified Windows interface open for a complete experiment."""
     devices = hid.enumerate(base.VID, base.PID)
     base.require(len(devices) == 1, "Expected exactly one Marigold interface")
     device = devices[0]
     base.validate_target(device)
-    with closing(hid.device()) as handle, (run / "trace.jsonl").open("x", encoding="utf8") as journal:
+    with closing(hid.device()) as handle:
         handle.open_path(device["path"])
         base.require(handle.get_product_string() == device["product_string"] and
                      handle.get_serial_number_string() == device["serial_number"], "Opened device differs")
@@ -174,7 +176,12 @@ def _acquire(hid, reference, run, report):
         _validate_target(target)
         base.require(base.identity(reference.target, target) == "matching-os-interface",
                      "Reference target, Windows binding or HID descriptor differs")
+        yield handle, target
 
+
+def read_queries(handle, run, report):
+    """Acquire the eleven allowlisted replies on an already verified interface."""
+    with (run / "trace.jsonl").open("x", encoding="utf8") as journal:
         def record(query, direction, packet):
             row = dict(sequence=len(report["trace"])+1, timestamp=base.now(), direction=direction,
                        command=query[0], bandIndex=query[1], reportId=packet[0] if packet else None,
@@ -210,7 +217,8 @@ def capture(hid, reference, stage, root=RUNS):
     report = dict(format=FORMAT, stage=stage, referenceSha256=reference.sha256,
                   startedAt=base.now(), status="incomplete", trace=[])
     try:
-        _acquire(hid, reference, run, report)
+        with bound_handle(hid, reference, report) as (handle, _):
+            read_queries(handle, run, report)
         report["state"] = _state(_check_trace(report["trace"]))
         report["endedAt"] = base.now()
         report["status"] = "complete"
