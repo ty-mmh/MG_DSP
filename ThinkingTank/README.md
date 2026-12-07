@@ -28,8 +28,11 @@
 | [TT-002](TankDoc_vol1.md#tt-002) | 前景と後景、長音、スペクトログラムの着想 |
 | [TT-003](TankDoc_vol1.md#tt-003) | 技術上の訂正、初期実装の再訪、次の問い |
 | [TT-004](TankDoc_vol1.md#tt-004) | 「いくぜ！」— 実機探索方針の採択、復元可能性を実験する |
+| [TT-006](TankDoc_vol1.md#tt-006) | スマートフォンでの分離感と初期PEQ分解実験 |
 | [TT-005](TankDoc_vol1.md#tt-005) | 初回と今回の読戻しはどこまで一致したか。公式UIで最初に観測する操作 |
 
 ThinkingTankは非規範の共有面であり、ここに置いた問い・仮説は実装指示や採択済み仕様ではない。利用者・ChatGPT・Codexがそれぞれの由来と日付を明記して追記する。聴感、実装事実、数値モデル、実機測定、推測、未確認を分ける。後の訂正で元の観測を消さない。
 
 [構想](../docs/concept.md)・[開発計画](../docs/development-plan.md)・[共同開発ガイド](../AGENTS.md)
+
+次の実験：[EXP-001 段階E](../docs/experiments/EXP-001-stage-e.md)・[EXP-002](../docs/experiments/EXP-002-factory-peq-decomposition.md)。
