@@ -1,0 +1,7 @@
+* text=auto
+*.py text eol=lf
+*.md text eol=lf
+*.cmd text eol=crlf
+# Preserve the byte representation of the reference tool's distributed assets.
+Marigold-DSP-Experiment-Windows-v1.1.0/** -text
+Marigold-DSP-Experiment-Windows-v1.1.0/start.cmd text eol=crlf

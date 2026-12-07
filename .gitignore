@@ -1,0 +1,24 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.lab-data/
+*.flac
+*.wav
+*.wave
+*.m4a
+*.mp3
+*.aac
+*.ogg
+*.aif
+*.aiff
+# Local captures and sessions may be exported under user-chosen names.
+*.json
+*.jsonl
+*.json.saving
+*.pcap
+*.pcapng
+!Marigold-DSP-Experiment-Windows-v1.1.0/demo.json
+/Marigold-DSP-Experiment-Windows-v1.1.0/backups/
+# Provided protocol originals include excerpts from the local capture.
+/Marigold-DSP-Protocol-v1.1.0.md
+/Marigold-DSP-Experiment-Windows-v1.1.0/docs/protocol-experiment.md
