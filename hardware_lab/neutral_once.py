@@ -77,14 +77,19 @@ def _preview(plan):
     return "\n".join(lines)
 
 
-def _check_after(reference, after, reports):
-    """Only five coefficients and band gain can differ from the 693 baseline bytes."""
+def _expected_replies(reference, reports):
+    """Only the coefficients and band gain can differ from the 693 source bytes."""
     expected = list(reference.replies)
     for idx, report in enumerate(reports[:8], 1):
         payload = bytearray(expected[idx])
         payload[7:27] = report.payload[7:27]
         payload[31:33] = report.payload[31:33]
         expected[idx] = bytes(payload)
+    return tuple(expected)
+
+
+def _check_after(reference, after, reports):
+    expected = _expected_replies(reference, reports)
     differences = []
     for (name, index), wanted, actual in zip(cp.QUERIES, expected, after.replies, strict=True):
         offsets = [i for i, (a, b) in enumerate(zip(wanted, actual, strict=True)) if a != b]
@@ -118,9 +123,11 @@ def describe_readback_differences(differences):
         yield f"期待値との差　{name}　" + "、".join(fields)
 
 
-def _apply(handle, ticket, reference, reports, result, sleeper):
-    """The only configuration reports sent are the nine regenerated reports in fixed order."""
+def _apply(handle, ticket, reference, reports, result, sleeper, *, first_band_only=False):
+    """Validate the full neutral design before selecting either fixed operation sequence."""
     neutral.validate_reports(reference, reports)
+    if first_band_only:
+        reports = (reports[0], reports[-1])
     with (ticket / "settings.jsonl").open("x", encoding="utf-8") as log:
         def record(phase, n, **fields):
             row = dict(timestamp=base.now(), phase=phase, order=n, **fields)
@@ -136,7 +143,7 @@ def _apply(handle, ticket, reference, reports, result, sleeper):
             record("returned", n, byteCount=count)
             base.require(count == 64, f"Short submission at operation {n}; outcome unknown")
             result.update(completedSubmissions=n, uncertainSetting=None)
-            if n < 9:
+            if n < len(reports):
                 # B2 completion to next band/apply was 25.6-26.9 ms.
                 sleeper(0.030)
                 unexpected = bytes(handle.read(64, 1))
@@ -151,27 +158,38 @@ def _apply(handle, ticket, reference, reports, result, sleeper):
 def execute(hid, ticket, *, confirm=input, sleeper=time.sleep):
     ticket = Path(ticket).resolve()
     reference, reports, plan = _load(ticket)
+    return _execute_checked(hid, ticket, reference, reference, reports, _preview(plan), CONFIRMATION,
+                            first_band_only=False, confirm=confirm, sleeper=sleeper)
+
+
+def _execute_checked(hid, ticket, reference, source, reports, preview, confirmation, *,
+                     first_band_only, confirm, sleeper):
+    """Compare the live baseline, apply one named plan, and verify every byte against the goal."""
     base.require(not (ticket / "claimed").exists(), "Ticket already used; do not repeat")
-    prompt = _preview(plan) + f"\n実行するときだけ {CONFIRMATION} と入力して Enter を押してください。\n> "
-    base.require(confirm(prompt) == CONFIRMATION, "Cancelled before device access")
+    prompt = preview + f"\n実行するときだけ {confirmation} と入力して Enter を押してください。\n> "
+    base.require(confirm(prompt) == confirmation, "Cancelled before device access")
     started = base.now()
-    _exclusive(ticket / "claimed", base.encode(dict(confirmation=CONFIRMATION, timestamp=started)))
-    result = dict(format="mg-dsp.exp001.device-neutral-result.v1", status="stopped", startedAt=started,
+    _exclusive(ticket / "claimed", base.encode(dict(confirmation=confirmation, timestamp=started)))
+    schema = "first-band-result" if first_band_only else "device-neutral-result"
+    stage = "d-first-band" if first_band_only else "d-neutral"
+    result = dict(format=f"mg-dsp.exp001.{schema}.v1", status="stopped", startedAt=started,
                   referenceSha256=reference.sha256, attemptedSettingWrites=0, completedSubmissions=0,
                   uncertainSetting=None)
+    if first_band_only:
+        result["sourceSha256"] = source.sha256
     try:
         with cp.bound_handle(hid, reference, result) as (handle, target):
-            before = _snapshot(handle, ticket / "before", "d-neutral-before", reference, target)
+            before = _snapshot(handle, ticket / "before", stage + "-before", reference, target)
             result["beforeSha256"] = before.sha256
             result["preflightComparison"] = cp.compare_checkpoints(reference, before)
             base.require(result["preflightComparison"]["equalPayloadBytes"] == 693,
-                         "Before readback differs from C post-selection; no settings submitted")
-            _apply(handle, ticket, reference, reports, result, sleeper)
-            after = _snapshot(handle, ticket / "after", "d-neutral-after", reference, target)
+                         "Before readback differs from the experiment baseline; no settings submitted")
+            _apply(handle, ticket, source, reports, result, sleeper, first_band_only=first_band_only)
+            after = _snapshot(handle, ticket / "after", stage + "-after", reference, target)
             result["afterSha256"] = after.sha256
             result["comparison"] = cp.compare_checkpoints(before, after)
-            result["expectedReadbackDifferences"] = _check_after(reference, after, reports)
-            result["matchesExpectedState"] = after.state == neutral.expected_state(reference)
+            result["expectedReadbackDifferences"] = _check_after(source, after, reports)
+            result["matchesExpectedState"] = after.state == neutral.expected_state(source)
             result["status"] = ("readback-complete" if result["matchesExpectedState"]
                                 and not result["expectedReadbackDifferences"] else "readback-mismatch")
     except BaseException as exc:
