@@ -4,7 +4,7 @@ Windows でローカル音源の同じ一節を繰り返し聴き、Marigold の
 
 **A** は逆補正なし、**B** はホストで実機から採取した8段の逆フィルターを適用します。両方に同じ減衰と試聴音量がかかります。Marigold 本体の DSP は動作したままです。相殺の解釈には、採取した8段が実際の再生経路で有効であるという仮定があります。
 
-**実験の現況（2026-12-08）**　02:57にCustom 7の全8段中立を確認しました。その後スマートフォンで試聴し、03:55にPCで11項目を読み戻すと、選択0・初期PEQ・両ゲイン0 dBで、最初の書き込み前の原本と693/693バイトが一致しました。スマートフォン再生中の適用状態は未確認です。[再接続後の照合](docs/experiments/EXP-002-results.md#second-phone-return)・[02:57の中立対照](docs/experiments/EXP-002-results.md#rebuilt-neutral)
+**実験の現況（2026-12-08）**　02:57にCustom 7の全8段中立を確認し、スマートフォンでの試聴後、03:55にPCで選択0・初期PEQを読み戻しました。04:07に選択番号だけを7にすると、前回Custom 7で読んだ初期PEQと693/693バイトが一致し、両ゲインは0 dBでした。スマートフォン再生中の適用状態は未確認です。[再選択直後の照合](docs/experiments/EXP-002-results.md#second-phone-selection)・[02:57の中立対照](docs/experiments/EXP-002-results.md#rebuilt-neutral)
 
 ## 実機での検証環境
 
