@@ -43,7 +43,7 @@ Windows 11にUSB接続したMOONDROP Marigold 1台で確認した。**12月8日0
 | ID | 計画 | 状態 |
 | --- | --- | --- |
 | EXP-001 | [Marigold 実機DSP書込・復元探索](EXP-001-hardware-dsp-write.md) | [実機での結果](EXP-001-results.md)／[観測拡張](EXP-001-observation.md)／[段階Cの単回選択](EXP-001-stage-c.md)／[段階Dの8段PEQ中立化と試聴](EXP-001-stage-d.md)／[段階Eの状態確認](EXP-001-stage-e.md)。 |
-| EXP-002 | [メーカーの音作りを分解して聴く：初期PEQの個別復元](EXP-002-factory-peq-decomposition.md) | [段階E後の単回選択](EXP-002-results.md#reselect-after-e)ではF7が段階Cと693/693バイト一致。新しい中立対照Nの実測と[試聴](EXP-002-listening.md)は未実施。 |
+| EXP-002 | [メーカーの音作りを分解して聴く：初期PEQの個別復元](EXP-002-factory-peq-decomposition.md) | 02:57に[新しい中立対照N](EXP-002-results.md#rebuilt-neutral)を実測し、段階Dの最終中立原本と693/693バイト一致。単独段の実機往復と[試聴](EXP-002-listening.md)は未実施。 |
 
 新しい独立実験を設計する際はここに資料を追加できる。過去の観測へ遡って架空の実験番号を付けない。
 
