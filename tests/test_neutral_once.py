@@ -30,6 +30,7 @@ class NeutralDevice(MockHid):
         self.settings = []
         self.bad_return_at = None
         self.applied = False
+        self.keep_first_band = False
         self.opaque_drift = False
         self.drop_last_read = False
         self.unsolicited_after = None
@@ -56,6 +57,9 @@ class NeutralDevice(MockHid):
         elif data == bytes((1, 10, 4, 0, 0, 255, 255)).ljust(63, b"\0"):
             self.active.update(self.staged)
             self.applied = True
+            if self.keep_first_band:
+                first = self.queries[1]
+                self.active[first] = self.before[first]
             if self.opaque_drift:
                 key = self.queries[5]
                 self.active[key] = self.active[key][:-1] + b"\x77"
@@ -171,6 +175,18 @@ class NeutralOperatorTests(unittest.TestCase):
         self.assertEqual(result["status"], "readback-mismatch")
         self.assertEqual(result["expectedReadbackDifferences"],
                          [dict(command="band", bandIndex=4, offsets=[62])])
+        self.assertEqual(list(operator.describe_readback_differences(result["expectedReadbackDifferences"])),
+                         ["期待値との差　第5段　その他の応答バイト（位置62）"])
+
+    def test_original_first_band_among_seven_neutral_bands_is_named_in_summary(self):
+        self.device.keep_first_band = True
+        self.run_once()
+        saved = self.read_summary()
+        self.assertEqual(saved["status"], "readback-mismatch")
+        self.assertEqual(list(operator.describe_readback_differences(saved["expectedReadbackDifferences"])),
+                         ["期待値との差　第1段　係数5語、バンドゲイン"])
+        self.assertEqual(saved["completedSubmissions"], 9)
+        self.assertEqual(len(self.device.settings), 9)
 
     def test_transport_rejects_injected_setting(self):
         ref = checkpoint.load_checkpoint(self.reference)

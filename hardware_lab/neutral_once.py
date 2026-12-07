@@ -93,6 +93,31 @@ def _check_after(reference, after, reports):
     return differences
 
 
+def describe_readback_differences(differences):
+    """Describe saved zero-based payload offsets using the eleven known reply layouts."""
+    for row in differences:
+        offsets = set(row["offsets"])
+        fields = []
+        if row["command"] == "band":
+            name = f"第{row['bandIndex'] + 1}段"
+            word_count = len({(i - 7) // 4 for i in offsets if 7 <= i < 27})
+            if word_count:
+                fields.append(f"係数{word_count}語")
+            offsets.difference_update(range(7, 27))
+            layout = [(27, 29, "周波数"), (29, 31, "Q"), (31, 33, "バンドゲイン"), (33, 34, "型")]
+        else:
+            name, end = {"slot": ("選択番号", 4), "preamp": ("全体ゲイン03", 5),
+                         "preGain23": ("プレゲイン23", 5)}[row["command"]]
+            layout = [(3, end, "読値")]
+        for start, end, field in layout:
+            if offsets.intersection(range(start, end)):
+                fields.append(field)
+                offsets.difference_update(range(start, end))
+        if offsets:
+            fields.append("その他の応答バイト（位置" + ", ".join(map(str, sorted(offsets))) + "）")
+        yield f"期待値との差　{name}　" + "、".join(fields)
+
+
 def _apply(handle, ticket, reference, reports, result, sleeper):
     """The only configuration reports sent are the nine regenerated reports in fixed order."""
     neutral.validate_reports(reference, reports)
@@ -181,6 +206,8 @@ def main(argv=None):
         import hid
         result = execute(hid, ticket)
         print("実機の読戻し", result["status"], ticket / "result.json")
+        for line in describe_readback_differences(result["expectedReadbackDifferences"]):
+            print(line)
         return 0 if result["status"] == "readback-complete" else 1
     except (OSError, ValueError, TypeError, KeyError, ImportError, EOFError, KeyboardInterrupt) as exc:
         print(f"停止: {exc}", file=sys.stderr)
