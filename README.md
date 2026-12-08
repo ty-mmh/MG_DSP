@@ -4,7 +4,7 @@ Windows でローカル音源の同じ一節を繰り返し聴き、Marigold の
 
 **A** は逆補正なし、**B** はホストで実機から採取した8段の逆フィルターを適用します。両方に同じ減衰と試聴音量がかかります。Marigold 本体の DSP は動作したままです。相殺の解釈には、採取した8段が実際の再生経路で有効であるという仮定があります。
 
-**実験の現況（2026-12-08）**　Custom 7の全8段を中立化し、21:51にEQ Flash保存を1回要求しました。直後の選択番号は7、両ゲインは0 dBで、11応答は段階Dの中立原本と全693バイトが一致しました。再接続後の保持は未確認です。[中立化とFlash保存要求の記録](docs/experiments/EXP-002-results.md#neutral-flash-save)・[保存要求なしでスマートフォンを往復した記録](docs/experiments/EXP-002-results.md#third-phone-return)
+**実験の現況（2026-12-08）**　Custom 7の全8段を中立化し、EQ Flash保存を1回要求しました。同じPCでUSBを1回抜き差しした後も、選択番号と全8段の応答位置35は7、中立係数は40/40一致、両ゲインは0 dBでした。[21:55の再接続後の照合](docs/experiments/EXP-002-results.md#neutral-flash-reconnect)・[21:51の保存要求](docs/experiments/EXP-002-results.md#neutral-flash-save)
 
 ## 実機での検証環境
 
